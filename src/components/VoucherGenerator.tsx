@@ -61,8 +61,9 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<{
     name: string;
-    base64: string;
+    file: File;
     mimeType: string;
+    size: number;
   }[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentStageIndex, setCurrentStageIndex] = useState(0);
@@ -233,43 +234,37 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
     setTimeout(() => setAppliedDefaultsFeedback(null), 5000);
   };
 
-  // Handle File Upload (PDF or Image)
+  // Helper to format file size nicely
+  const formatFileSize = (bytes: number) => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  };
+
+  // Add files without any megabyte size restriction
+  const addFilesToQueue = (fileList: FileList | File[]) => {
+    const newFiles = Array.from(fileList);
+    if (newFiles.length === 0) return;
+
+    const processedFiles = newFiles.map((file: File) => ({
+      name: file.name,
+      file,
+      mimeType: file.type || (file.name.toLowerCase().endsWith(".pdf") ? "application/pdf" : "image/jpeg"),
+      size: file.size
+    }));
+
+    setSelectedFiles((prev) => [...prev, ...processedFiles]);
+    setParseError(null);
+  };
+
+  // Handle File Upload (PDF or Image - no MB limit)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
-    const newFiles = Array.from(files);
-    
-    // Check individual file size (max 25MB per file)
-    const MAX_FILE_SIZE = 25 * 1024 * 1024; // 25MB
-    const oversizedFiles = newFiles.filter(f => f.size > MAX_FILE_SIZE);
-    if (oversizedFiles.length > 0) {
-      setParseError(`O arquivo "${oversizedFiles[0].name}" é muito grande (${(oversizedFiles[0].size / (1024 * 1024)).toFixed(1)}MB). O limite máximo suportado é de 25MB por arquivo.`);
-      if (e.target) e.target.value = '';
-      return;
-    }
+    addFilesToQueue(files);
 
-    Promise.all(
-      newFiles.map((file: File) => {
-        return new Promise<{name: string; base64: string; mimeType: string;}>((resolve) => {
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            const result = reader.result as string;
-            const base64Data = result.split(",")[1];
-            resolve({
-              name: file.name,
-              base64: base64Data,
-              mimeType: file.type || (file.name.endsWith(".pdf") ? "application/pdf" : "image/jpeg")
-            });
-          };
-          reader.readAsDataURL(file);
-        });
-      })
-    ).then((processedFiles) => {
-      setSelectedFiles((prev) => [...prev, ...processedFiles]);
-      setParseError(null);
-    });
-    
     // Reset input so the same files can be selected again if needed
     if (e.target) {
       e.target.value = '';
@@ -298,22 +293,19 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
     }, 700);
 
     try {
-      const payload: any = {};
+      const formData = new FormData();
       if (inputText.trim()) {
-        payload.text = inputText.trim();
+        formData.append("text", inputText.trim());
       }
       if (selectedFiles.length > 0) {
-        payload.files = selectedFiles.map(f => ({
-          name: f.name,
-          base64: f.base64,
-          mimeType: f.mimeType
-        }));
+        selectedFiles.forEach((f) => {
+          formData.append("files", f.file, f.name);
+        });
       }
 
       const response = await fetch("/api/parse-voucher", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: formData
       });
 
       const responseText = await response.text();
@@ -324,7 +316,7 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
       } catch (jsonErr) {
         console.error("Resposta não-JSON recebida do servidor:", responseText.slice(0, 300));
         if (response.status === 413 || responseText.includes("PayloadTooLargeError") || responseText.includes("too large")) {
-          throw new Error("O arquivo PDF ou imagem é muito pesado para o servidor. Tente enviar um arquivo menor que 25MB ou reduza a resolução/quantidade de páginas.");
+          throw new Error("A infraestrutura ou proxy intermediário bloqueou o tamanho desta requisição HTTP. Tente enviar os documentos em lotes menores se necessário.");
         }
         if (response.status === 502 || response.status === 504) {
           throw new Error("O servidor demorou para responder ou está reiniciando. Por favor, aguarde alguns instantes e tente novamente.");
@@ -775,16 +767,29 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
             <label className="block text-xs font-bold text-slate-700">
               1. Adicionar documentos
             </label>
-            <label className="relative border-2 border-dashed border-slate-300 hover:border-sky-500 bg-slate-50 hover:bg-sky-50/40 rounded-xl p-5 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors h-40 text-center">
+            <label
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+                  addFilesToQueue(e.dataTransfer.files);
+                }
+              }}
+              className="relative border-2 border-dashed border-slate-300 hover:border-sky-500 bg-slate-50 hover:bg-sky-50/40 rounded-xl p-5 flex flex-col items-center justify-center gap-2 cursor-pointer transition-colors h-40 text-center"
+            >
               <UploadCloud className="w-8 h-8 text-sky-600" />
               {selectedFiles.length > 0 ? (
-                <div>
+                <div className="w-full max-w-xs">
                   <span className="text-xs font-bold text-sky-800 block">
                     ✓ {selectedFiles.length} arquivo(s) selecionado(s)
                   </span>
                   <div className="text-[10px] text-slate-500 mt-1 max-h-12 overflow-y-auto">
                     {selectedFiles.map((f, i) => (
-                      <div key={i} className="truncate">{f.name}</div>
+                      <div key={i} className="truncate">{f.name} ({formatFileSize(f.size)})</div>
                     ))}
                   </div>
                   <span className="text-[11px] text-sky-600 block mt-2 font-medium">
@@ -797,7 +802,7 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
                     Clique para selecionar ou arraste PDFs / Imagens aqui
                   </span>
                   <span className="text-[11px] text-slate-400 block mt-0.5">
-                    Você pode selecionar vários arquivos de uma vez
+                    Envie quantos arquivos quiser, sem limite de megabytes
                   </span>
                 </div>
               )}

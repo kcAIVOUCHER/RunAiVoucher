@@ -468,69 +468,94 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
     }
   };
 
-  const handlePlatformLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (file.size > 2 * 1024 * 1024) {
-        alert("A imagem da plataforma deve ter no máximo 2MB.");
-        return;
-      }
+  const compressImageDataUrl = (file: File, maxWidth: number, maxHeight: number): Promise<string> => {
+    return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64Url = reader.result as string;
-        try {
-          const res = await fetch("/api/saas/settings", {
-            method: "PUT",
-            headers: getAuthHeaders(),
-            body: JSON.stringify({ platformLogoUrl: base64Url })
-          });
-          if (res.ok) {
-            const updated = await res.json();
-            setPlatformSettings(updated);
-            try {
-              localStorage.setItem("saas_platform_logo", base64Url);
-            } catch (e) {}
-            alert("Logotipo da plataforma atualizado com sucesso! Recarregue a página para aplicar a alteração globalmente.");
-          } else {
-            alert("Erro ao salvar configuração.");
-          }
-        } catch (err) {
-          console.error("Erro no upload do logo da plataforma:", err);
-          alert("Erro de conexão.");
+      reader.onerror = () => reject(new Error("Erro ao ler arquivo"));
+      reader.onload = (event) => {
+        const resultStr = event.target?.result as string;
+        if (file.type === "image/svg+xml") {
+          resolve(resultStr);
+          return;
         }
+        const img = new Image();
+        img.onerror = () => resolve(resultStr);
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          let width = img.width;
+          let height = img.height;
+          if (width > maxWidth) {
+            height *= maxWidth / width;
+            width = maxWidth;
+          }
+          if (height > maxHeight) {
+            width *= maxHeight / height;
+            height = maxHeight;
+          }
+          canvas.width = Math.max(1, Math.round(width));
+          canvas.height = Math.max(1, Math.round(height));
+          const ctx = canvas.getContext("2d");
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            const outputMime = file.type === "image/png" || file.type === "image/webp" ? "image/png" : "image/jpeg";
+            resolve(canvas.toDataURL(outputMime, 0.88));
+          } else {
+            resolve(resultStr);
+          }
+        };
+        img.src = resultStr;
       };
       reader.readAsDataURL(file);
+    });
+  };
+
+  const handlePlatformLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      try {
+        const base64Url = await compressImageDataUrl(file, 800, 400);
+        const res = await fetch("/api/saas/settings", {
+          method: "PUT",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ platformLogoUrl: base64Url })
+        });
+        if (res.ok) {
+          const updated = await res.json();
+          setPlatformSettings(updated);
+          try {
+            localStorage.setItem("saas_platform_logo", base64Url);
+          } catch (e) {}
+          alert("Logotipo da plataforma atualizado com sucesso! Recarregue a página para aplicar a alteração globalmente.");
+        } else {
+          alert("Erro ao salvar configuração.");
+        }
+      } catch (err) {
+        console.error("Erro no upload do logo da plataforma:", err);
+        alert("Erro de conexão.");
+      }
     }
   };
 
-  const handlePlatformIconUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePlatformIconUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 1 * 1024 * 1024) {
-        alert("O ícone da plataforma deve ter no máximo 1MB.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = async () => {
-        const base64Url = reader.result as string;
-        try {
-          const res = await fetch("/api/saas/settings", {
-            method: "PUT",
-            headers: getAuthHeaders(),
-            body: JSON.stringify({ platformIconUrl: base64Url })
-          });
-          if (res.ok) {
-            setPlatformSettings(await res.json());
-            alert("Ícone da plataforma atualizado com sucesso! Recarregue a página para aplicar a alteração globalmente.");
-          } else {
-            alert("Erro ao salvar configuração.");
-          }
-        } catch (err) {
-          console.error("Erro no upload do ícone da plataforma:", err);
-          alert("Erro de conexão.");
+      try {
+        const base64Url = await compressImageDataUrl(file, 512, 512);
+        const res = await fetch("/api/saas/settings", {
+          method: "PUT",
+          headers: getAuthHeaders(),
+          body: JSON.stringify({ platformIconUrl: base64Url })
+        });
+        if (res.ok) {
+          setPlatformSettings(await res.json());
+          alert("Ícone da plataforma atualizado com sucesso! Recarregue a página para aplicar a alteração globalmente.");
+        } else {
+          alert("Erro ao salvar configuração.");
         }
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        console.error("Erro no upload do ícone da plataforma:", err);
+        alert("Erro de conexão.");
+      }
     }
   };
 
@@ -1895,7 +1920,7 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
                 <div className="flex-1">
                   <p className="text-xs text-slate-500 mb-3">
                     Este logotipo substituirá a marca padrão e aparecerá no Painel Central, na tela de Login e no topo da navegação.
-                    Formatos suportados: PNG, JPG ou JPEG (máx. 2MB).
+                    Formatos suportados: PNG, JPG ou JPEG (sem limite de tamanho).
                   </p>
                   
                   <label className="inline-flex items-center gap-2 px-4 py-2 bg-slate-900 text-white text-xs font-bold rounded-xl cursor-pointer hover:bg-slate-800 transition-colors shadow-xs">

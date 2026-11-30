@@ -1,6 +1,8 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
+import os from "os";
+import multer from "multer";
 import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import { Resend } from "resend";
@@ -69,9 +71,25 @@ const checkMasterAuth = async (req: any, res: any, next: any) => {
 const app = express();
 const PORT = 3000;
 
-// Increase payload limit for PDF and image base64 uploads (up to 50MB for heavy documents)
-app.use(express.json({ limit: "50mb" }));
-app.use(express.urlencoded({ extended: true, limit: "50mb" }));
+// Configure temporary disk storage for unlimited-size multipart file uploads
+const UPLOAD_TMP_DIR = path.join(os.tmpdir(), "aivoucher-uploads");
+if (!fs.existsSync(UPLOAD_TMP_DIR)) {
+  fs.mkdirSync(UPLOAD_TMP_DIR, { recursive: true });
+}
+
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, UPLOAD_TMP_DIR),
+    filename: (_req, file, cb) => {
+      const safeName = (file.originalname || "file").replace(/[^a-zA-Z0-9._-]/g, "_");
+      cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${safeName}`);
+    }
+  })
+});
+
+// High payload limit for JSON / URL-encoded payloads (multipart file uploads use multer with no MB limit)
+app.use(express.json({ limit: "1gb" }));
+app.use(express.urlencoded({ extended: true, limit: "1gb" }));
 
 // Express JSON and body-parser error handler to ensure JSON response instead of HTML <!DOCTYPE>
 app.use((err: any, req: any, res: any, next: any) => {
@@ -79,7 +97,7 @@ app.use((err: any, req: any, res: any, next: any) => {
     if (err.type === "entity.too.large" || err.status === 413) {
       return res.status(413).json({
         success: false,
-        error: "O arquivo PDF ou anexo enviado é muito pesado (excede o limite de 50MB). Envie um PDF mais leve ou selecione menos páginas."
+        error: "A requisição enviada excedeu o limite suportado pelo formato JSON. Utilize o envio direto de arquivo (multipart)."
       });
     }
     if (err.status === 400 || err instanceof SyntaxError) {
@@ -1717,13 +1735,21 @@ app.delete("/api/vouchers/:id", async (req, res) => {
 });
 
 // -------------------------------------------------------------
-// Gemini Voucher Parser endpoint
+// Gemini Voucher Parser endpoint (supports unlimited file size via multipart + Gemini Files API)
 // -------------------------------------------------------------
-app.post("/api/parse-voucher", async (req, res) => {
-  try {
-    const { text, fileBase64, mimeType, files } = req.body;
+app.post("/api/parse-voucher", upload.array("files"), async (req, res) => {
+  req.setTimeout(0);
+  res.setTimeout(0);
 
-    if (!text && !fileBase64 && (!files || files.length === 0)) {
+  const uploadedMulterFiles = ((req as any).files as Express.Multer.File[]) || [];
+  const tempDiskPaths: string[] = uploadedMulterFiles.map((f) => f.path);
+  const uploadedGeminiFileNames: string[] = [];
+  let aiInstance: GoogleGenAI | null = null;
+
+  try {
+    const { text, fileBase64, mimeType, files } = req.body || {};
+
+    if (!text && !fileBase64 && (!files || files.length === 0) && uploadedMulterFiles.length === 0) {
       return res.status(400).json({ error: "Envie um texto ou anexe arquivos (PDF ou imagem) para extração." });
     }
 
@@ -1911,6 +1937,7 @@ app.post("/api/parse-voucher", async (req, res) => {
         }
       }
     });
+    aiInstance = ai;
 
     const systemPrompt = `Você é o AiVoucher Intelligence Engine, especialista em consolidação de viagens e emissão de vouchers de turismo profissionais no padrão A4.
 
@@ -2119,9 +2146,88 @@ DIRETRIZES CRÍTICAS DE CONSOLIDAÇÃO:
 4. RETORNE EXCLUSIVAMENTE O JSON PURO, sem markdown (\`\`\`json) e sem explicações externas.`;
 
     const parts: any[] = [];
+    const INLINE_FILE_LIMIT_BYTES = 10 * 1024 * 1024; // 10MB per file / 12MB total inline; larger files use Gemini Files API automatically
+    let cumulativeInlineBytes = 0;
 
-    if (files && files.length > 0) {
-      files.forEach((file: any, index: number) => {
+    const resolveMimeFromFile = (filePath: string, providedMime?: string, originalName?: string): string => {
+      if (providedMime && providedMime !== "application/octet-stream") {
+        return providedMime;
+      }
+      const lower = (originalName || "").toLowerCase();
+      if (lower.endsWith(".pdf")) return "application/pdf";
+      if (lower.endsWith(".png")) return "image/png";
+      if (lower.endsWith(".webp")) return "image/webp";
+      if (lower.endsWith(".gif")) return "image/gif";
+      if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+      try {
+        const fd = fs.openSync(filePath, "r");
+        const header = Buffer.alloc(8);
+        fs.readSync(fd, header, 0, 8, 0);
+        fs.closeSync(fd);
+        if (header.slice(0, 4).toString("ascii") === "%PDF") return "application/pdf";
+        if (header[0] === 0xff && header[1] === 0xd8) return "image/jpeg";
+        if (header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) return "image/png";
+      } catch {}
+      return "application/pdf";
+    };
+
+    const appendFileViaGeminiFilesApi = async (filePath: string, mime: string, displayName: string) => {
+      const uploaded = await ai.files.upload({
+        file: filePath,
+        config: {
+          mimeType: mime,
+          displayName
+        }
+      });
+      if (uploaded.name) {
+        uploadedGeminiFileNames.push(uploaded.name);
+      }
+      let fileInfo = uploaded;
+      let pollCount = 0;
+      while (fileInfo.state === "PROCESSING" && pollCount < 60) {
+        await new Promise((r) => setTimeout(r, 1500));
+        if (fileInfo.name) {
+          fileInfo = await ai.files.get({ name: fileInfo.name });
+        }
+        pollCount++;
+      }
+      if (fileInfo.state === "FAILED") {
+        throw new Error(`Falha ao processar o arquivo "${displayName}" na API de Arquivos do Gemini.`);
+      }
+      if (fileInfo.uri) {
+        parts.push({
+          fileData: {
+            fileUri: fileInfo.uri,
+            mimeType: fileInfo.mimeType || mime
+          }
+        });
+      }
+    };
+
+    if (uploadedMulterFiles.length > 0) {
+      for (let index = 0; index < uploadedMulterFiles.length; index++) {
+        const file = uploadedMulterFiles[index];
+        const resolvedMime = resolveMimeFromFile(file.path, file.mimetype, file.originalname);
+        parts.push({
+          text: `=== DOCUMENTO ANEXADO ${index + 1} de ${uploadedMulterFiles.length}: "${file.originalname || `Comprovante_${index + 1}`}" ===`
+        });
+
+        if (file.size <= INLINE_FILE_LIMIT_BYTES && cumulativeInlineBytes + file.size <= 12 * 1024 * 1024) {
+          const fileBuffer = await fs.promises.readFile(file.path);
+          cumulativeInlineBytes += file.size;
+          parts.push({
+            inlineData: {
+              data: fileBuffer.toString("base64"),
+              mimeType: resolvedMime
+            }
+          });
+        } else {
+          await appendFileViaGeminiFilesApi(file.path, resolvedMime, file.originalname || `Comprovante_${index + 1}`);
+        }
+      }
+    } else if (files && files.length > 0) {
+      for (let index = 0; index < files.length; index++) {
+        const file: any = files[index];
         const cleanBase64 = file.base64 ? file.base64.replace(/^data:[^;]+;base64,/, "") : "";
         if (cleanBase64) {
           let resolvedMime = file.mimeType || "application/pdf";
@@ -2137,14 +2243,24 @@ DIRETRIZES CRÍTICAS DE CONSOLIDAÇÃO:
           parts.push({
             text: `=== DOCUMENTO ANEXADO ${index + 1} de ${files.length}: "${file.name || `Comprovante_${index + 1}`}" ===`
           });
-          parts.push({
-            inlineData: {
-              data: cleanBase64,
-              mimeType: resolvedMime
-            }
-          });
+
+          const approxBytes = Math.ceil((cleanBase64.length * 3) / 4);
+          if (approxBytes <= INLINE_FILE_LIMIT_BYTES && cumulativeInlineBytes + approxBytes <= 12 * 1024 * 1024) {
+            cumulativeInlineBytes += approxBytes;
+            parts.push({
+              inlineData: {
+                data: cleanBase64,
+                mimeType: resolvedMime
+              }
+            });
+          } else {
+            const tmpPath = path.join(UPLOAD_TMP_DIR, `${Date.now()}-${index}-${(file.name || "doc").replace(/[^a-zA-Z0-9._-]/g, "_")}`);
+            await fs.promises.writeFile(tmpPath, Buffer.from(cleanBase64, "base64"));
+            tempDiskPaths.push(tmpPath);
+            await appendFileViaGeminiFilesApi(tmpPath, resolvedMime, file.name || `Comprovante_${index + 1}`);
+          }
         }
-      });
+      }
     } else if (fileBase64) {
       const cleanBase64 = fileBase64.replace(/^data:[^;]+;base64,/, "");
       if (cleanBase64) {
@@ -2158,16 +2274,28 @@ DIRETRIZES CRÍTICAS DE CONSOLIDAÇÃO:
             resolvedMime = "image/png";
           }
         }
-        parts.push({
-          inlineData: {
-            data: cleanBase64,
-            mimeType: resolvedMime
-          }
-        });
+        const approxBytes = Math.ceil((cleanBase64.length * 3) / 4);
+        if (approxBytes <= INLINE_FILE_LIMIT_BYTES) {
+          parts.push({
+            inlineData: {
+              data: cleanBase64,
+              mimeType: resolvedMime
+            }
+          });
+        } else {
+          const tmpPath = path.join(UPLOAD_TMP_DIR, `${Date.now()}-single-doc`);
+          await fs.promises.writeFile(tmpPath, Buffer.from(cleanBase64, "base64"));
+          tempDiskPaths.push(tmpPath);
+          await appendFileViaGeminiFilesApi(tmpPath, resolvedMime, "Comprovante");
+        }
       }
     }
 
-    const filesCount = (files && files.length > 0) ? files.length : (fileBase64 ? 1 : 0);
+    const filesCount = uploadedMulterFiles.length > 0
+      ? uploadedMulterFiles.length
+      : (files && files.length > 0)
+        ? files.length
+        : (fileBase64 ? 1 : 0);
     const instructionMessage = filesCount > 1
       ? `ATENÇÃO MÁXIMA - MULTI-DOCUMENTOS: Foram enviados ${filesCount} arquivos/comprovantes de viagem distintos.
 Você DEVE OBRIGATORIAMENTE analisar todos os ${filesCount} documentos do início ao fim e consolidar TUDO em um único PACOTE COMPLETO ('serviceType': 'package').
@@ -2189,7 +2317,7 @@ ${text && text.trim() ? `Observações adicionais fornecidas:\n${text.trim()}` :
     });
 
     try {
-      const modelsToTry = ["gemini-3.8-flash", "gemini-1.5-flash", "gemini-flash-lite-latest"];
+      const modelsToTry = ["gemini-4-hydrogen", "gemini-3.1-flash-lite"];
       let responseText = "";
       let successfulModel = "";
       let lastError: any = null;
@@ -2207,7 +2335,6 @@ ${text && text.trim() ? `Observações adicionais fornecidas:\n${text.trim()}` :
               contents: { parts },
               config: {
                 systemInstruction: systemPrompt,
-                temperature: 0.1,
                 responseMimeType: "application/json"
               }
             });
@@ -2394,6 +2521,17 @@ ${text && text.trim() ? `Observações adicionais fornecidas:\n${text.trim()}` :
       success: false,
       error: error?.message || "Falha ao processar o voucher."
     });
+  } finally {
+    // Clean up temporary disk files
+    for (const tmpPath of tempDiskPaths) {
+      fs.promises.unlink(tmpPath).catch(() => {});
+    }
+    // Clean up Gemini Files API temporary uploads
+    if (aiInstance && uploadedGeminiFileNames.length > 0) {
+      for (const gName of uploadedGeminiFileNames) {
+        aiInstance.files.delete({ name: gName }).catch(() => {});
+      }
+    }
   }
 });
 
@@ -2464,9 +2602,11 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const httpServer = app.listen(PORT, "0.0.0.0", () => {
     console.log(`AiVoucher (RomamiaViagens®) server running on http://0.0.0.0:${PORT}`);
   });
+  httpServer.requestTimeout = 0;
+  httpServer.timeout = 0;
 }
 
 startServer();
