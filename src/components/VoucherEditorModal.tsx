@@ -322,6 +322,96 @@ export const VoucherEditorModal: React.FC<VoucherEditorModalProps> = ({
                 />
               </div>
             </div>
+
+            {/* Markup / Extra Acréscimo */}
+            <div className="grid grid-cols-2 gap-3 pt-3 border-t border-sky-200">
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Porcentagem extra (% para somar na tarifa e taxa):
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="Ex: 3.90"
+                  value={formData.pricing.extraPercentage ?? ""}
+                  onChange={(e) => {
+                    const pct = parseFloat(e.target.value) || 0;
+                    const fix = formData.pricing.extraFixed || 0;
+                    const baseFare = formData.pricing.baseFare !== undefined ? formData.pricing.baseFare : formData.pricing.fare;
+                    const baseTaxes = formData.pricing.baseTaxes !== undefined ? formData.pricing.baseTaxes : formData.pricing.taxes;
+                    const baseServiceFee = formData.pricing.baseServiceFee !== undefined ? formData.pricing.baseServiceFee : formData.pricing.serviceFee;
+                    const baseOtherFees = formData.pricing.baseOtherFees !== undefined ? formData.pricing.baseOtherFees : formData.pricing.otherFees;
+
+                    const pctMult = 1 + pct / 100;
+                    const newFare = Number((baseFare * pctMult).toFixed(2));
+                    const newTaxes = Number((baseTaxes * pctMult).toFixed(2));
+                    const newServiceFee = Number((baseServiceFee + fix).toFixed(2));
+                    const newTotal = Number((newFare + newTaxes + newServiceFee + baseOtherFees).toFixed(2));
+
+                    setFormData({
+                      ...formData,
+                      pricing: {
+                        ...formData.pricing,
+                        fare: newFare,
+                        taxes: newTaxes,
+                        serviceFee: newServiceFee,
+                        total: newTotal,
+                        extraPercentage: pct,
+                        extraFixed: fix,
+                        baseFare,
+                        baseTaxes,
+                        baseServiceFee,
+                        baseOtherFees
+                      }
+                    });
+                  }}
+                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-sm font-mono"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                  Valor extra fixo (R$ para somar):
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="Ex: 50.00"
+                  value={formData.pricing.extraFixed ?? ""}
+                  onChange={(e) => {
+                    const fix = parseFloat(e.target.value) || 0;
+                    const pct = formData.pricing.extraPercentage || 0;
+                    const baseFare = formData.pricing.baseFare !== undefined ? formData.pricing.baseFare : formData.pricing.fare;
+                    const baseTaxes = formData.pricing.baseTaxes !== undefined ? formData.pricing.baseTaxes : formData.pricing.taxes;
+                    const baseServiceFee = formData.pricing.baseServiceFee !== undefined ? formData.pricing.baseServiceFee : formData.pricing.serviceFee;
+                    const baseOtherFees = formData.pricing.baseOtherFees !== undefined ? formData.pricing.baseOtherFees : formData.pricing.otherFees;
+
+                    const pctMult = 1 + pct / 100;
+                    const newFare = Number((baseFare * pctMult).toFixed(2));
+                    const newTaxes = Number((baseTaxes * pctMult).toFixed(2));
+                    const newServiceFee = Number((baseServiceFee + fix).toFixed(2));
+                    const newTotal = Number((newFare + newTaxes + newServiceFee + baseOtherFees).toFixed(2));
+
+                    setFormData({
+                      ...formData,
+                      pricing: {
+                        ...formData.pricing,
+                        fare: newFare,
+                        taxes: newTaxes,
+                        serviceFee: newServiceFee,
+                        total: newTotal,
+                        extraPercentage: pct,
+                        extraFixed: fix,
+                        baseFare,
+                        baseTaxes,
+                        baseServiceFee,
+                        baseOtherFees
+                      }
+                    });
+                  }}
+                  className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded text-sm font-mono"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Passengers */}

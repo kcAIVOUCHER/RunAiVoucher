@@ -234,6 +234,39 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
     setTimeout(() => setAppliedDefaultsFeedback(null), 5000);
   };
 
+  const handleUpdateExtraPricing = (pct: number, fix: number) => {
+    setCurrentVoucher((prev) => {
+      const pricing = prev.pricing;
+      const baseFare = pricing.baseFare !== undefined ? pricing.baseFare : pricing.fare;
+      const baseTaxes = pricing.baseTaxes !== undefined ? pricing.baseTaxes : pricing.taxes;
+      const baseServiceFee = pricing.baseServiceFee !== undefined ? pricing.baseServiceFee : pricing.serviceFee;
+      const baseOtherFees = pricing.baseOtherFees !== undefined ? pricing.baseOtherFees : pricing.otherFees;
+
+      const pctMult = 1 + (pct || 0) / 100;
+      const newFare = Number((baseFare * pctMult).toFixed(2));
+      const newTaxes = Number((baseTaxes * pctMult).toFixed(2));
+      const newServiceFee = Number((baseServiceFee + (fix || 0)).toFixed(2));
+      const newTotal = Number((newFare + newTaxes + newServiceFee + baseOtherFees).toFixed(2));
+
+      return {
+        ...prev,
+        pricing: {
+          ...pricing,
+          fare: newFare,
+          taxes: newTaxes,
+          serviceFee: newServiceFee,
+          total: newTotal,
+          extraPercentage: pct,
+          extraFixed: fix,
+          baseFare,
+          baseTaxes,
+          baseServiceFee,
+          baseOtherFees
+        }
+      };
+    });
+  };
+
   // Helper to format file size nicely
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
@@ -1204,8 +1237,45 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
                     Discriminado
                   </button>
                 </div>
+
+                {/* Markup / Extra Percentage & Fixed Inputs */}
+                <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-200/70">
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      Porcentagem extra (%):
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Ex: 3.90"
+                      value={currentVoucher.pricing.extraPercentage ?? ""}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        handleUpdateExtraPricing(val, currentVoucher.pricing.extraFixed || 0);
+                      }}
+                      className="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-semibold text-slate-600 mb-1">
+                      Valor extra fixo (R$):
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      placeholder="Ex: 50.00"
+                      value={currentVoucher.pricing.extraFixed ?? ""}
+                      onChange={(e) => {
+                        const val = parseFloat(e.target.value) || 0;
+                        handleUpdateExtraPricing(currentVoucher.pricing.extraPercentage || 0, val);
+                      }}
+                      className="w-full px-2 py-1 bg-white border border-slate-300 rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                </div>
+
                 <p className="text-[10px] text-slate-500">
-                  Controla exibição de preços e taxas no bilhete.
+                  Controla exibição de preços, tarifas e acréscimos automáticos.
                 </p>
               </div>
 

@@ -483,6 +483,59 @@ app.put("/api/saas/settings", checkMasterAuth, async (req, res) => {
   res.json(store.platformSettings);
 });
 
+// Airline Logo API Proxy endpoint (Logostream / Aviation API by IATA)
+app.get("/api/airlines/logo/:iata", async (req, res) => {
+  try {
+    const { iata } = req.params;
+    if (!iata) {
+      return res.status(400).json({ error: "IATA code is required" });
+    }
+
+    const store = await getStore();
+    const pSettings = store.platformSettings || {};
+    const apiKey = pSettings.airlinesApiKey || process.env.AIRLINES_API_KEY || process.env.LOGOSTREAM_API_KEY || "";
+
+    const queryParams = new URLSearchParams();
+    if (apiKey) {
+      queryParams.set("key", apiKey);
+    }
+    if (req.query.variant) queryParams.set("variant", String(req.query.variant));
+    if (req.query.format) queryParams.set("format", String(req.query.format));
+    if (req.query.size) queryParams.set("size", String(req.query.size));
+    if (req.query.loop !== undefined) queryParams.set("loop", String(req.query.loop));
+    if (req.query.key) queryParams.set("key", String(req.query.key));
+
+    const upstreamUrl = `https://airlines-api.logostream.dev/airlines/iata/${encodeURIComponent(iata.toUpperCase())}?${queryParams.toString()}`;
+    
+    const headers: any = {};
+    if (apiKey) {
+      headers["x-api-key"] = apiKey;
+    }
+
+    const upstreamResponse = await fetch(upstreamUrl, {
+      headers
+    });
+
+    if (!upstreamResponse.ok) {
+      const errText = await upstreamResponse.text();
+      return res.status(upstreamResponse.status).json({
+        error: `Failed to fetch airline logo from upstream: ${upstreamResponse.status}`,
+        details: errText
+      });
+    }
+
+    const contentType = upstreamResponse.headers.get("content-type") || "image/svg+xml";
+    const buffer = Buffer.from(await upstreamResponse.arrayBuffer());
+
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Cache-Control", "public, max-age=86400");
+    return res.send(buffer);
+  } catch (err: any) {
+    console.error("Error proxying airline logo:", err);
+    res.status(500).json({ error: err.message || "Internal server error fetching airline logo" });
+  }
+});
+
 // Calculate business days overdue (excluding Saturdays and Sundays)
 function calculateBusinessDaysOverdue(dueDateStr: string): number {
   if (!dueDateStr) return 0;

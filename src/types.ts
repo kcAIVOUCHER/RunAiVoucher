@@ -347,6 +347,12 @@ export interface VoucherPricing {
   serviceFee: number;
   otherFees: number;
   total: number;
+  extraPercentage?: number;
+  extraFixed?: number;
+  baseFare?: number;
+  baseTaxes?: number;
+  baseServiceFee?: number;
+  baseOtherFees?: number;
 }
 
 export type ServiceType = 'flight' | 'hotel' | 'car' | 'insurance' | 'ticket' | 'cruise' | 'transfer' | 'package' | 'combo';
