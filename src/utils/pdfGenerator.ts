@@ -397,8 +397,8 @@ async function generateFromDedicatedTemplate({
     let finalImgHeight = (canvas.height * pdfPageWidth) / canvas.width;
     let finalImgWidth = pdfPageWidth;
 
-    // Smart single-page fit: if content is slightly taller than A4 (up to 1.3x), fit it to 1 page
-    if (finalImgHeight > pdfPageHeight && finalImgHeight <= pdfPageHeight * 1.32) {
+    // Smart single-page fit: fit standard and multi-segment vouchers (up to 1.55x A4 height) perfectly on 1 single page
+    if (finalImgHeight > pdfPageHeight && finalImgHeight <= pdfPageHeight * 1.55) {
       finalImgHeight = pdfPageHeight;
       finalImgWidth = (canvas.width * pdfPageHeight) / canvas.height;
     }
@@ -478,7 +478,7 @@ async function generateFromDomElement(element: HTMLElement, filename: string): P
   let finalImgHeight = (canvas.height * pdfWidth) / canvas.width;
   let finalImgWidth = pdfWidth;
 
-  if (finalImgHeight > pdfHeight && finalImgHeight <= pdfHeight * 1.32) {
+  if (finalImgHeight > pdfHeight && finalImgHeight <= pdfHeight * 1.55) {
     finalImgHeight = pdfHeight;
     finalImgWidth = (canvas.width * pdfHeight) / canvas.height;
   }
