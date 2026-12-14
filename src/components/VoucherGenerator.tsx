@@ -373,6 +373,7 @@ export const VoucherGenerator: React.FC<VoucherGeneratorProps> = ({
           airline: f.airline || "Cia Aérea",
           airlineCode: f.airlineCode || "",
           flightNumber: f.flightNumber || "",
+          airlineLocator: f.airlineLocator || f.locator || "",
           isInternational: Boolean(f.isInternational),
           departureAirport: f.departureAirport || "",
           departureCode: f.departureCode || "ORIG",

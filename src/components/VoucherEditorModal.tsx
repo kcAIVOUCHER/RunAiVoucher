@@ -570,7 +570,7 @@ export const VoucherEditorModal: React.FC<VoucherEditorModalProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-slate-500">Localizador Cia:</label>
+                    <label className="block text-[11px] text-slate-500">Localizador CIA:</label>
                     <input
                       type="text"
                       value={f.airlineLocator || ""}

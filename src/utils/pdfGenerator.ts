@@ -394,24 +394,29 @@ async function generateFromDedicatedTemplate({
     const pdfPageWidth = pdf.internal.pageSize.getWidth(); // 210 mm
     const pdfPageHeight = pdf.internal.pageSize.getHeight(); // 297 mm
 
-    // Proportional height in mm
-    const imgWidth = pdfPageWidth;
-    const imgHeight = (canvas.height * pdfPageWidth) / canvas.width;
+    let finalImgHeight = (canvas.height * pdfPageWidth) / canvas.width;
+    let finalImgWidth = pdfPageWidth;
+
+    // Smart single-page fit: if content is slightly taller than A4 (up to 1.3x), fit it to 1 page
+    if (finalImgHeight > pdfPageHeight && finalImgHeight <= pdfPageHeight * 1.32) {
+      finalImgHeight = pdfPageHeight;
+      finalImgWidth = (canvas.width * pdfPageHeight) / canvas.height;
+    }
 
     const imgData = canvas.toDataURL("image/jpeg", 0.96);
 
-    let heightLeft = imgHeight;
+    let heightLeft = finalImgHeight;
     let position = 0;
 
     // Page 1
-    pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight, undefined, "FAST");
+    pdf.addImage(imgData, "JPEG", 0, position, finalImgWidth, finalImgHeight, undefined, "FAST");
     heightLeft -= pdfPageHeight;
 
-    // Subsequent pages if content overflows A4 height
+    // Subsequent pages if content overflows A4 height in extreme cases
     while (heightLeft > 5) {
-      position = heightLeft - imgHeight;
+      position = heightLeft - finalImgHeight;
       pdf.addPage();
-      pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight, undefined, "FAST");
+      pdf.addImage(imgData, "JPEG", 0, position, finalImgWidth, finalImgHeight, undefined, "FAST");
       heightLeft -= pdfPageHeight;
     }
 
@@ -469,21 +474,27 @@ async function generateFromDomElement(element: HTMLElement, filename: string): P
 
   const pdfWidth = pdf.internal.pageSize.getWidth();
   const pdfHeight = pdf.internal.pageSize.getHeight();
-  const imgWidth = pdfWidth;
-  const imgHeight = (canvas.height * pdfWidth) / canvas.width;
+
+  let finalImgHeight = (canvas.height * pdfWidth) / canvas.width;
+  let finalImgWidth = pdfWidth;
+
+  if (finalImgHeight > pdfHeight && finalImgHeight <= pdfHeight * 1.32) {
+    finalImgHeight = pdfHeight;
+    finalImgWidth = (canvas.width * pdfHeight) / canvas.height;
+  }
 
   const imgData = canvas.toDataURL("image/jpeg", 0.96);
 
-  let heightLeft = imgHeight;
+  let heightLeft = finalImgHeight;
   let position = 0;
 
-  pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight, undefined, "FAST");
+  pdf.addImage(imgData, "JPEG", 0, position, finalImgWidth, finalImgHeight, undefined, "FAST");
   heightLeft -= pdfHeight;
 
   while (heightLeft > 5) {
-    position = heightLeft - imgHeight;
+    position = heightLeft - finalImgHeight;
     pdf.addPage();
-    pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight, undefined, "FAST");
+    pdf.addImage(imgData, "JPEG", 0, position, finalImgWidth, finalImgHeight, undefined, "FAST");
     heightLeft -= pdfHeight;
   }
 

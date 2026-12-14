@@ -491,7 +491,7 @@ export const VoucherPDFTemplate: React.FC<VoucherPDFTemplateProps> = ({
                         {/* Localizador if specific */}
                         {(flight.airlineLocator || (flight as any).locator) && (
                           <div style={{ fontSize: "12px", color: "#475569" }}>
-                            Localizador Cia: <strong style={{ fontFamily: "monospace", color: "#0f172a", fontSize: "13px" }}>{flight.airlineLocator || (flight as any).locator}</strong>
+                            Localizador CIA: <strong style={{ fontFamily: "monospace", color: "#0f172a", fontSize: "13px" }}>{flight.airlineLocator || (flight as any).locator}</strong>
                           </div>
                         )}
                       </div>
