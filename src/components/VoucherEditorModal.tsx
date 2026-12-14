@@ -550,7 +550,7 @@ export const VoucherEditorModal: React.FC<VoucherEditorModalProps> = ({
                   )}
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                   <div>
                     <label className="block text-[11px] text-slate-500">Cia Aérea:</label>
                     <input
@@ -567,6 +567,16 @@ export const VoucherEditorModal: React.FC<VoucherEditorModalProps> = ({
                       value={f.flightNumber}
                       onChange={(e) => updateFlight(idx, "flightNumber", e.target.value)}
                       className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] text-slate-500">Localizador Cia:</label>
+                    <input
+                      type="text"
+                      value={f.airlineLocator || ""}
+                      placeholder="Ex: ABC123"
+                      onChange={(e) => updateFlight(idx, "airlineLocator", e.target.value.toUpperCase())}
+                      className="w-full px-2 py-1 bg-white border border-slate-300 rounded text-xs font-mono font-bold"
                     />
                   </div>
                   <div>

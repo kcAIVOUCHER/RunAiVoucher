@@ -187,6 +187,7 @@ export interface FlightSegment {
   airline: string;
   airlineCode?: string;
   flightNumber: string;
+  airlineLocator?: string; // Localizador específico da companhia aérea
   isInternational?: boolean;
   departureAirport: string;
   departureCode: string;

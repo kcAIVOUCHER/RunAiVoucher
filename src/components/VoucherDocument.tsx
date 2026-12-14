@@ -333,9 +333,9 @@ export const VoucherDocument: React.FC<VoucherDocumentProps> = ({
                         </span>
                       </div>
 
-                      {(flight as any).locator && (
+                      {(flight.airlineLocator || (flight as any).locator) && (
                         <div className="text-xs text-slate-600">
-                          Localizador: <strong className="font-mono text-slate-900 text-sm">{(flight as any).locator}</strong>
+                          Localizador Cia: <strong className="font-mono text-slate-900 text-sm">{flight.airlineLocator || (flight as any).locator}</strong>
                         </div>
                       )}
                     </div>
