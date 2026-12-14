@@ -107,7 +107,7 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
   const [planFormIsPopular, setPlanFormIsPopular] = useState(false);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
 
-  // Settings Tab (Mercado Pago & Itaú PJ & Airlines API) State
+  // Settings Tab (Mercado Pago & Itaú PJ) State
   const [mpAccessToken, setMpAccessToken] = useState("");
   const [mpPublicKey, setMpPublicKey] = useState("");
   const [itauPixKey, setItauPixKey] = useState("");
@@ -115,7 +115,6 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
   const [itauBankInfo, setItauBankInfo] = useState("");
   const [supportWhatsapp, setSupportWhatsapp] = useState("");
   const [delinquencyDaysTolerance, setDelinquencyDaysTolerance] = useState(3);
-  const [airlinesApiKey, setAirlinesApiKey] = useState("");
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   const [settingsSaveSuccess, setSettingsSaveSuccess] = useState(false);
 
@@ -153,7 +152,6 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
         setItauBankInfo(setJson.itauBankInfo || "Banco Itaú Unibanco S.A. (341) - Agência 0365 - CC 98234-1");
         setSupportWhatsapp(setJson.supportWhatsapp || "5511999999999");
         setDelinquencyDaysTolerance(setJson.delinquencyDaysTolerance ?? 3);
-        setAirlinesApiKey(setJson.airlinesApiKey || "");
       }
     } catch (err) {
       console.error("Error loading SaaS Master data:", err);
@@ -364,8 +362,7 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
         itauBeneficiaryName: itauBeneficiaryName.trim(),
         itauBankInfo: itauBankInfo.trim(),
         supportWhatsapp: supportWhatsapp.trim(),
-        delinquencyDaysTolerance: Number(delinquencyDaysTolerance) || 3,
-        airlinesApiKey: airlinesApiKey.trim()
+        delinquencyDaysTolerance: Number(delinquencyDaysTolerance) || 3
       };
 
       const res = await fetch("/api/saas/settings", {
@@ -2108,33 +2105,6 @@ export const SaasMasterPanel: React.FC<SaasMasterPanelProps> = ({ onEnterAgency 
                     <Copy className="w-3.5 h-3.5" />
                     Copiar
                   </button>
-                </div>
-              </div>
-
-              {/* Airlines API Key Setup */}
-              <div className="space-y-4 pt-4 border-t border-slate-100">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-purple-500"></span>
-                    API de Companhias Aéreas (Logostream / Aviation API por IATA)
-                  </span>
-                  <span className="text-[11px] text-slate-400">Logos e pinturas de aeronaves</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Chave de API (X-Api-Key)
-                  </label>
-                  <input
-                    type="password"
-                    value={airlinesApiKey}
-                    onChange={(e) => setAirlinesApiKey(e.target.value)}
-                    placeholder="Insira sua chave de API para logostream.dev / aviation api"
-                    className="w-full text-xs font-mono px-3.5 py-2.5 border border-slate-300 rounded-xl bg-white focus:outline-hidden focus:border-sky-500"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-1 block">
-                    Utilizado para buscar automaticamente os logotipos oficiais das companhias aéreas por código IATA (ex: LH, LA, G3).
-                  </span>
                 </div>
               </div>
 

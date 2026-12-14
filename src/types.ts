@@ -187,7 +187,6 @@ export interface FlightSegment {
   airline: string;
   airlineCode?: string;
   flightNumber: string;
-  airlineLocator?: string; // Localizador específico da companhia aérea
   isInternational?: boolean;
   departureAirport: string;
   departureCode: string;
@@ -348,12 +347,6 @@ export interface VoucherPricing {
   serviceFee: number;
   otherFees: number;
   total: number;
-  extraPercentage?: number;
-  extraFixed?: number;
-  baseFare?: number;
-  baseTaxes?: number;
-  baseServiceFee?: number;
-  baseOtherFees?: number;
 }
 
 export type ServiceType = 'flight' | 'hotel' | 'car' | 'insurance' | 'ticket' | 'cruise' | 'transfer' | 'package' | 'combo';
